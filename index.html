@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open Peer Coaching | Systemic Coaching International</title>
+  <meta name="description" content="Register for open peer coaching sessions with Systemic Coaching International.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ink: #14232b; --slate: #51636d; --blue: #018fbf; --blue-deep: #01729a;
+      --orange: #ee9143; --orange-deep: #a8561a; --teal: #40c4b0;
+      --mist: #eef6f9; --line: #d9e6ec;
+      --display: 'Outfit', 'Aptos Display', 'Segoe UI', sans-serif;
+      --body: 'Aptos', 'Segoe UI', 'Outfit', Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body { margin: 0; font-family: var(--body); font-size: 16px; line-height: 1.5; color: var(--ink); background: var(--mist); }
+    a { color: var(--blue-deep); }
+    :focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+
+    /* Top bar */
+    .top { background: #fff; border-bottom: 1px solid var(--line); }
+    .top .in { max-width: 1240px; margin: 0 auto; padding: 0 24px; display: flex; align-items: center; justify-content: space-between; min-height: 72px; gap: 16px; }
+    .top img { height: 42px; width: auto; display: block; }
+    .top a { font-size: 14px; text-decoration: none; }
+    .top a:hover { text-decoration: underline; }
+
+    /* Two-column layout */
+    .layout { max-width: 1240px; margin: 0 auto; padding: 28px 24px 40px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 28px; align-items: start; }
+    .panel { background: #fff; border-radius: 16px; padding: 26px 28px; }
+    .left { display: grid; gap: 20px; }
+    .right { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; scrollbar-gutter: stable; }
+
+    h1 { font-family: var(--display); font-weight: 600; font-size: 34px; line-height: 1.1; letter-spacing: -0.02em; margin: 0 0 8px; }
+    .intro p { color: var(--slate); margin: 0 0 18px; }
+    h2 { font-family: var(--display); font-weight: 600; font-size: 22px; letter-spacing: -0.01em; margin: 0 0 4px; }
+    .sub { color: var(--slate); font-size: 15px; margin: 0 0 16px; }
+
+    .steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; counter-reset: s; }
+    .steps li { counter-increment: s; display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: start; font-size: 14px; line-height: 1.35; }
+    .steps li::before { content: counter(s); width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-family: var(--display); font-weight: 600; font-size: 14px; color: #fff; background: var(--blue); }
+    .steps li:nth-child(2)::before { background: var(--teal); }
+    .steps li:nth-child(3)::before { background: var(--orange); }
+    .steps b { display: block; font-family: var(--display); font-weight: 600; font-size: 15px; }
+    .steps span { color: var(--slate); }
+
+    /* Sessions */
+    .sessions { display: grid; gap: 12px; }
+    .session { border: 2px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; grid-template-columns: 64px 1fr; gap: 6px 16px; align-items: start; transition: border-color .2s, background .2s; }
+    .session.selected { border-color: var(--blue); background: #f5fbfd; }
+    .session.unavailable { opacity: .7; }
+    .date { text-align: center; border-right: 1px solid var(--line); padding-right: 14px; grid-row: span 2; }
+    .date .d { font-family: var(--display); font-weight: 600; font-size: 30px; line-height: 1; color: var(--blue-deep); }
+    .date .m { font-family: var(--display); font-weight: 500; font-size: 13px; margin-top: 4px; }
+    .date .w { font-size: 12px; color: var(--slate); }
+    .info h3 { font-family: var(--display); font-weight: 600; font-size: 17px; margin: 0; }
+    .info .time { color: var(--slate); font-size: 14px; margin: 0 0 8px; }
+    .pairs { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; min-height: 14px; }
+    .pairs svg { display: block; overflow: visible; }
+    .status { font-size: 14px; }
+    .status.odd { color: var(--orange-deep); font-weight: 600; }
+    .status.even, .status.closed { color: var(--slate); }
+    .act { grid-column: 2; }
+    .waiting circle.solo { animation: pulse 2.4s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
+    @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.25); } }
+    .empty { color: var(--slate); }
+
+    .btn { font-family: var(--display); font-weight: 600; font-size: 16px; border-radius: 999px; padding: 11px 22px; cursor: pointer; border: 2px solid var(--blue); background: var(--blue); color: #fff; white-space: nowrap; }
+    .btn:hover:not(:disabled) { background: var(--blue-deep); border-color: var(--blue-deep); }
+    .btn:disabled { opacity: .55; cursor: default; }
+    .btn.ghost { background: #fff; color: var(--blue-deep); padding: 7px 16px; font-size: 14px; margin-top: 8px; }
+    .btn.ghost:hover:not(:disabled) { background: var(--mist); color: var(--blue-deep); border-color: var(--blue); }
+    .session.selected .pick { background: var(--blue); color: #fff; }
+
+    /* Info blocks */
+    details { border-top: 1px solid var(--line); padding-top: 14px; }
+    details + details { margin-top: 14px; }
+    summary { font-family: var(--display); font-weight: 600; font-size: 17px; cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: '+'; font-size: 22px; color: var(--blue-deep); line-height: 1; }
+    details[open] summary::after { content: '\2212'; }
+    details ul { margin: 10px 0 0; padding-left: 20px; color: var(--slate); font-size: 15px; }
+    details li { margin-bottom: 5px; }
+    details p { color: var(--slate); font-size: 15px; margin: 10px 0 0; }
+
+    /* Form */
+    .chosen { background: var(--mist); border-radius: 12px; padding: 12px 16px; margin: 0 0 18px; display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+    .chosen .lbl { font-size: 13px; color: var(--slate); margin: 0; }
+    .chosen .val { font-family: var(--display); font-weight: 600; font-size: 16px; margin: 0; }
+    .chosen .when { color: var(--slate); font-size: 14px; margin: 0; }
+    .chosen { display: block; }
+    .chosen.none .val { color: var(--orange-deep); }
+    .chosen ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+    .chosen li { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: #fff; border-radius: 8px; padding: 8px 12px; }
+    .chosen li b { font-family: var(--display); font-weight: 600; display: block; font-size: 15px; }
+    .chosen li span { color: var(--slate); font-size: 14px; }
+    .remove { background: none; border: 0; color: var(--blue-deep); font: inherit; font-size: 14px; text-decoration: underline; cursor: pointer; padding: 4px; }
+    .results { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 6px; }
+    .results li { padding-left: 26px; position: relative; }
+    .results li::before { position: absolute; left: 0; font-weight: 700; }
+    .results li.ok::before { content: '\2713'; color: var(--ok, #1d7f71); }
+    .results li.no::before { content: '\2715'; color: #b3261e; }
+    .results li small { display: block; color: var(--slate); font-size: 14px; }
+    form label { display: block; font-weight: 600; font-size: 15px; margin: 0 0 5px; }
+    .field { margin-bottom: 14px; }
+    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+    input, select { width: 100%; font: inherit; font-size: 16px; color: var(--ink); padding: 10px 12px; border: 1.5px solid #c5d5dc; border-radius: 10px; background: #fff; }
+    input:focus, select:focus { border-color: var(--blue); outline: 3px solid rgba(1,143,191,.2); outline-offset: 0; }
+    .hint { font-weight: normal; color: var(--slate); }
+    .group-title { font-family: var(--display); font-weight: 600; font-size: 17px; margin: 6px 0 12px; padding-top: 14px; border-top: 1px solid var(--line); }
+    .consent { display: grid; grid-template-columns: 22px 1fr; gap: 10px; align-items: start; font-weight: normal !important; font-size: 15px !important; color: var(--slate); margin: 4px 0 14px !important; }
+    .consent input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--blue); }
+    .agreement { border: 1.5px solid #c5d5dc; border-radius: 10px; max-height: 210px; overflow-y: auto; padding: 12px 16px; font-size: 14px; background: #fbfdfe; margin-bottom: 12px; }
+    .agreement h4 { font-family: var(--display); font-weight: 600; font-size: 15px; margin: 12px 0 4px; color: var(--blue-deep); }
+    .agreement ol { margin: 0; padding-left: 22px; }
+    .agreement li { margin-bottom: 4px; }
+    .agreement p { margin: 0 0 6px; }
+    .hp { position: absolute; left: -5000px; width: 1px; height: 1px; overflow: hidden; }
+    #msg { margin-top: 12px; font-size: 15px; }
+    #msg.err { color: #b3261e; }
+    .nosessions form, .nosessions .chosen { display: none; }
+    .nosessions .closedmsg { display: block; }
+    .closedmsg { display: none; color: var(--slate); }
+
+    .done { border-left: 5px solid var(--teal); padding: 6px 0 6px 18px; }
+    .done h3 { font-family: var(--display); font-weight: 600; font-size: 22px; margin: 0 0 8px; }
+    .done p { margin: 0 0 10px; }
+    .note { background: #fdf1e6; color: #6b3a10; padding: 12px 14px; border-radius: 10px; margin: 12px 0; font-size: 15px; }
+
+    footer { max-width: 1240px; margin: 0 auto; padding: 0 24px 32px; color: var(--slate); font-size: 14px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; padding: 16px 14px 32px; gap: 16px; }
+      .right { position: static; max-height: none; overflow: visible; }
+      .panel { padding: 20px 18px; }
+      .steps { grid-template-columns: 1fr; }
+      .two { grid-template-columns: 1fr; }
+      .top a { display: none; }
+      .top img { height: 36px; }
+      h1 { font-size: 28px; }
+    }
+    @media (prefers-reduced-motion: reduce) { .waiting circle.solo { animation: none; } * { transition: none !important; scroll-behavior: auto !important; } }
+  </style>
+</head>
+<body>
+  <div class="top"><div class="in">
+    <img src="data:image/png;base64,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" alt="Systemic Coaching International">
+    <a href="mailto:team@SystemicCoachingInternational.com">team@SystemicCoachingInternational.com</a>
+  </div></div>
+
+  <div class="layout">
+    <div class="left">
+      <section class="panel intro">
+        <h1>Open peer coaching</h1>
+        <p>A regular space for coaches and coaches-in-training to practise together. You'll coach and be coached by a peer in a Zoom breakout room.</p>
+        <ol class="steps">
+          <li><div><b>Register</b><span>Pick a session and add your details.</span></div></li>
+          <li><div><b>Get a calendar invite</b><span>The Zoom link is added to it before the session.</span></div></li>
+          <li><div><b>Coach in pairs</b><span>We pair everyone up on the day.</span></div></li>
+        </ol>
+      </section>
+
+      <section class="panel" aria-labelledby="sessH">
+        <h2 id="sessH">Upcoming sessions</h2>
+        <p class="sub" id="sessStatus">Loading sessions…</p>
+        <div class="sessions" id="sessions"></div>
+      </section>
+
+      <section class="panel">
+        <details open>
+          <summary>On the day</summary>
+          <ul>
+            <li>Come with a real topic you'd like to be coached on.</li>
+            <li>Each coaching conversation runs about 30 to 40 minutes, then you swap roles.</li>
+            <li>There's no need for a discovery conversation. Start coaching straight away.</li>
+            <li>Use your breakout room only for peer coaching, and note your room number in case of technical issues.</li>
+            <li>A facilitator may briefly join your room to check everything is running smoothly.</li>
+            <li>Need a last-minute change? Write to team@SystemicCoachingInternational.com.</li>
+          </ul>
+        </details>
+        <details open>
+          <summary>How we use your details</summary>
+          <p>Your details are never shown on this page; others only see how many people have registered. SCI uses them to run open peer coaching and to set up your profile on SCI's learning platform, sciapps.ai, which we'll tell you about by email. Only the SCI team sees them. To have your details removed at any time, write to team@SystemicCoachingInternational.com.</p>
+        </details>
+      </section>
+    </div>
+
+    <aside class="right panel" id="formCard" aria-labelledby="regH">
+      <h2 id="regH">Register</h2>
+      <p class="sub">Pick as many sessions as you like on the left. You'll get a calendar invite for each from team@SystemicCoachingInternational.com. If your plans change, just decline that invite.</p>
+      <p class="closedmsg">Registration opens when the next session is announced.</p>
+      <div class="chosen none" id="chosen">
+        <p class="lbl" id="chosenLbl">Your sessions</p>
+        <p class="val" id="chosenEmpty">Add one or more sessions to continue</p>
+        <ul id="chosenList"></ul>
+      </div>
+      <div id="formArea">
+        <form id="regForm" novalidate>
+          <div class="two">
+            <div class="field"><label for="firstName">First name</label><input id="firstName" maxlength="60" autocomplete="given-name" required></div>
+            <div class="field"><label for="lastName">Last name</label><input id="lastName" maxlength="60" autocomplete="family-name" required></div>
+          </div>
+          <div class="two">
+            <div class="field"><label for="email">Email</label><input id="email" type="email" maxlength="120" autocomplete="email" required></div>
+            <div class="field"><label for="phone">Phone <span class="hint">with country code</span></label><input id="phone" type="tel" maxlength="30" autocomplete="tel" placeholder="+91 98765 43210" required></div>
+          </div>
+          <div class="field"><label for="country">Country</label><select id="country" required><option value="">Choose your country</option></select></div>
+
+          <p class="group-title">Your coaching background</p>
+          <div class="two">
+            <div class="field"><label for="icf">ICF credential you hold</label><select id="icf" required><option value="">Select one</option></select></div>
+            <div class="field"><label for="emcc">EMCC accreditation you hold</label><select id="emcc" required><option value="">Select one</option></select></div>
+          </div>
+          <div class="field">
+            <label for="training">Where did you complete your most recent coach training? <span class="hint">(optional) If you're still training, tell us where.</span></label>
+            <input id="training" maxlength="150">
+          </div>
+          <!-- Hidden field to catch bots. People never see or fill it. -->
+          <div class="hp" aria-hidden="true"><label for="website">Website</label><input id="website" tabindex="-1" autocomplete="off"></div>
+
+          <p class="group-title">Participation agreement</p>
+          <div class="agreement" tabindex="0" aria-label="Participation agreement">
+            <p>Please read this before you register. By ticking the box and typing your name below, you agree to it.</p>
+            <h4>What this space is for</h4>
+            <ol>
+              <li>Open peer coaching is a practice space, not a networking event. Any contact details you choose to share with peers are your own responsibility.</li>
+              <li>You'll coach a peer and be coached by them, so come with a real topic you'd like to work on.</li>
+              <li>Give the session your full attention, and take part honestly and with an open mind.</li>
+              <li>Treat everyone in your group with respect, and practise the ICF Core Competencies as fully as you can.</li>
+            </ol>
+            <h4>Pairing</h4>
+            <ol start="5">
+              <li>Partners are assigned on the day, so you may not be paired with someone you've asked for.</li>
+              <li>If numbers are uneven, the person who registered last will be excused from that session and is welcome at a future one.</li>
+            </ol>
+            <h4>Confidentiality and recording</h4>
+            <ol start="7">
+              <li>What is shared in your session stays there. You won't share anything from it without permission from the person concerned.</li>
+              <li>Sessions are never recorded, by SCI or by participants, in any form.</li>
+            </ol>
+            <h4>Your responsibility</h4>
+            <ol start="9">
+              <li>You're responsible for yourself in the coaching relationship and for what you take from it. SCI hosts the space but isn't responsible for outcomes arising from peer sessions.</li>
+              <li>No certificate is issued for open peer coaching. You're welcome to record the hours you coach in your own coaching log.</li>
+              <li>If this agreement isn't respected, SCI may remove a participant from current or future sessions.</li>
+            </ol>
+          </div>
+          <label class="consent"><input type="checkbox" id="agree"><span>I have read and accept the participation agreement.</span></label>
+          <div class="field">
+            <label for="signature">Signature <span class="hint">Type your full name. Today's date is recorded with it.</span></label>
+            <input id="signature" maxlength="120" autocomplete="name" required>
+          </div>
+          <div id="human" style="margin: 4px 0 16px"></div>
+          <button type="submit" class="btn" id="submitBtn">Register</button>
+          <div id="msg" role="status" aria-live="polite"></div>
+        </form>
+      </div>
+    </aside>
+  </div>
+
+  <footer>
+    <span>© Systemic Coaching International <span id="yr"></span></span>
+    <span>Making the Invisible, Visible.</span>
+  </footer>
+
+  <script>
+    /* ===== CONNECTION TO THE GOOGLE SHEET =====
+       Paste the Apps Script Web app URL (ends in /exec) between the quotes. */
+    const API_URL = 'https://script.google.com/macros/s/AKfycbxRC2BXC55mFlmFXNkIXftv3BODWVSWawG8caRXtx_Tdd-6wnWmRFePfczQ81YWgYZPNQ/exec';
+    /* Cloudflare Turnstile site key (public). Paste it between the quotes; leave empty to switch the human check off. */
+    const TURNSTILE_SITE_KEY = '';
+    /* ========================================== */
+
+    // Lets the page call the Apps Script functions the same way it does inside Google.
+    function makeRunner(h) {
+      return new Proxy({}, { get(_, name) {
+        if (name === 'withSuccessHandler') return f => makeRunner(Object.assign({}, h, { s: f }));
+        if (name === 'withFailureHandler') return f => makeRunner(Object.assign({}, h, { f: f }));
+        return (...args) => {
+          const fail = msg => { if (h.f) h.f(new Error(msg)); };
+          if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(API_URL)) return fail('This page is not connected to the registration sheet yet.');
+          fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: name, args: args }) })
+            .then(r => r.json())
+            .then(j => { if (j.ok) { if (h.s) h.s(j.result); } else fail(j.error); })
+            .catch(() => fail('Could not reach the registration service. Check your connection and try again.'));
+        };
+      }});
+    }
+    window.google = { script: { run: makeRunner({}) } };
+  </script>
+  <script>
+    document.getElementById('yr').textContent = new Date().getFullYear();
+    const $ = id => document.getElementById(id);
+    const SVGNS = 'http://www.w3.org/2000/svg';
+    let sessions = [];
+    const form = $('regForm'), submitBtn = $('submitBtn'), msgEl = $('msg');
+    const picked = new Set();   // session IDs the person has added
+    function restoreForm() { if (!document.contains(form)) { $('formArea').replaceChildren(form); form.reset(); resetBtn(); $('chosen').hidden = false; } }
+
+    function el(tag, cls, text) {
+      const e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text != null) e.textContent = text;   // textContent keeps everything safe
+      return e;
+    }
+    function svgEl(tag, attrs) {
+      const e = document.createElementNS(SVGNS, tag);
+      for (const k in attrs) e.setAttribute(k, attrs[k]);
+      return e;
+    }
+
+    // One small "molecule" per pair, echoing the SCI network mark.
+    function pairGlyph(kind) {
+      const s = svgEl('svg', { width: 34, height: 14, viewBox: '0 0 34 14', 'aria-hidden': 'true' });
+      if (kind === 'pair') {
+        s.appendChild(svgEl('line', { x1: 7, y1: 7, x2: 27, y2: 7, stroke: '#40c4b0', 'stroke-width': 2 }));
+        s.appendChild(svgEl('circle', { cx: 7, cy: 7, r: 5.5, fill: '#018fbf' }));
+        s.appendChild(svgEl('circle', { cx: 27, cy: 7, r: 5.5, fill: '#018fbf' }));
+      } else if (kind === 'waiting') {
+        s.setAttribute('class', 'waiting');
+        s.appendChild(svgEl('line', { x1: 7, y1: 7, x2: 27, y2: 7, stroke: '#ee9143', 'stroke-width': 2, 'stroke-dasharray': '3 3' }));
+        s.appendChild(svgEl('circle', { cx: 27, cy: 7, r: 5, fill: '#fff', stroke: '#ee9143', 'stroke-width': 1.5, 'stroke-dasharray': '2.5 2' }));
+        s.appendChild(svgEl('circle', { cx: 7, cy: 7, r: 5.5, fill: '#ee9143', class: 'solo' }));
+      } else { // open: nobody yet
+        s.appendChild(svgEl('line', { x1: 7, y1: 7, x2: 27, y2: 7, stroke: '#9fb4bd', 'stroke-width': 1.5, 'stroke-dasharray': '3 3' }));
+        s.appendChild(svgEl('circle', { cx: 7, cy: 7, r: 5, fill: '#fff', stroke: '#9fb4bd', 'stroke-width': 1.5, 'stroke-dasharray': '2.5 2' }));
+        s.appendChild(svgEl('circle', { cx: 27, cy: 7, r: 5, fill: '#fff', stroke: '#9fb4bd', 'stroke-width': 1.5, 'stroke-dasharray': '2.5 2' }));
+      }
+      return s;
+    }
+
+    function statusOf(s) {
+      if (s.closed) return { text: 'Registration has closed for this session.', cls: 'closed' };
+      if (s.full) return { text: 'This session is full.', cls: 'closed' };
+      if (s.count === 0) return { text: 'No one has registered yet. Be the first.', cls: 'even' };
+      const pairs = Math.floor(s.count / 2);
+      const pairTxt = pairs === 1 ? '1 pair' : pairs + ' pairs';
+      if (s.count % 2 === 1) return { text: (pairs ? pairTxt + ' formed, and 1 person' : '1 person') + ' is waiting for a partner. Join to complete the pair.', cls: 'odd' };
+      return { text: pairTxt + ' formed. Everyone has a partner, and new registrations are welcome.', cls: 'even' };
+    }
+
+    // Splits "Sat, 19 Dec 2026, 6:00 PM IST" into calendar parts
+    function dateParts(when) {
+      const m = /^(\w+),\s*(\d{1,2})\s+(\w+)\s+(\d{4}),\s*(.+)$/.exec(when || '');
+      return m ? { w: m[1], d: m[2], mo: m[3], y: m[4], t: m[5] } : null;
+    }
+
+    function loadSessions() {
+      google.script.run
+        .withSuccessHandler(render)
+        .withFailureHandler(() => { $('sessStatus').textContent = 'Sessions could not be loaded. Refresh the page to try again.'; })
+        .getPublicSessions();
+    }
+
+    function render(list) {
+      sessions = list;
+      const box = $('sessions');
+      box.innerHTML = '';
+
+      if (!list.length) {
+        $('sessStatus').textContent = '';
+        box.appendChild(el('div', 'empty', 'There are no sessions scheduled right now. New dates are added regularly, so please check back soon.'));
+        $('formCard').classList.add('nosessions');
+        return;
+      }
+      $('sessStatus').textContent = 'Times are in Indian Standard Time (IST).';
+      $('formCard').classList.remove('nosessions');
+
+      list.forEach(s => {
+        const st = statusOf(s);
+        const available = !s.closed && !s.full;
+        const p = dateParts(s.when);
+
+        const card = el('article', 'session' + (available ? '' : ' unavailable'));
+        card.dataset.id = s.id;
+
+        const date = el('div', 'date');
+        if (p) {
+          date.appendChild(el('div', 'd', p.d));
+          date.appendChild(el('div', 'm', p.mo + ' ' + p.y));
+          date.appendChild(el('div', 'w', p.w));
+        }
+        card.appendChild(date);
+
+        const info = el('div', 'info');
+        info.appendChild(el('h3', null, s.title));
+        info.appendChild(el('p', 'time', (p ? p.t : s.when) + (s.duration ? ', ' + s.duration + ' minutes' : '')));
+        const pairs = el('div', 'pairs');
+        const full = Math.floor(s.count / 2);
+        if (s.count === 0) pairs.appendChild(pairGlyph('open'));
+        for (let i = 0; i < full; i++) pairs.appendChild(pairGlyph('pair'));
+        if (s.count % 2) pairs.appendChild(pairGlyph('waiting'));
+        info.appendChild(pairs);
+        const stEl = el('p', 'status ' + st.cls, st.text);
+        stEl.style.margin = '10px 0 0';
+        info.appendChild(stEl);
+        if (s.max && available) info.appendChild(el('p', 'time', (s.max - s.count) + ' places left')).style.margin = '4px 0 0';
+        card.appendChild(info);
+
+        const act = el('div', 'act');
+        if (available) {
+          const b = el('button', 'btn ghost pick', 'Add this session');
+          b.type = 'button';
+          b.onclick = () => { restoreForm(); toggle(s.id); };
+          act.appendChild(b);
+        }
+        card.appendChild(act);
+        box.appendChild(card);
+      });
+      // Drop any picked session that is no longer available
+      [...picked].forEach(id => { const s = list.find(x => x.id === id); if (!s || s.closed || s.full) picked.delete(id); });
+      showPicked();
+    }
+
+    function toggle(id) {
+      if (picked.has(id)) picked.delete(id); else picked.add(id);
+      showPicked();
+    }
+
+    function showPicked() {
+      const list = $('chosenList');
+      list.innerHTML = '';
+      const chosen = sessions.filter(s => picked.has(s.id));
+      chosen.forEach(s => {
+        const li = el('li');
+        const txt = el('div');
+        txt.appendChild(el('b', null, s.title));
+        txt.appendChild(el('span', null, s.when));
+        li.appendChild(txt);
+        const rm = el('button', 'remove', 'Remove');
+        rm.type = 'button';
+        rm.setAttribute('aria-label', 'Remove ' + s.title);
+        rm.onclick = () => toggle(s.id);
+        li.appendChild(rm);
+        list.appendChild(li);
+      });
+      $('chosen').classList.toggle('none', !chosen.length);
+      $('chosenEmpty').hidden = !!chosen.length;
+      $('chosenLbl').textContent = chosen.length > 1 ? 'Your sessions (' + chosen.length + ')' : 'Your session';
+      document.querySelectorAll('.session').forEach(c => {
+        const on = picked.has(c.dataset.id);
+        c.classList.toggle('selected', on);
+        const b = c.querySelector('.pick');
+        if (b) b.textContent = on ? 'Added \u2713 (click to remove)' : 'Add this session';
+      });
+      if (!submitBtn.disabled) submitBtn.textContent = btnLabel();
+    }
+    function btnLabel() { return picked.size > 1 ? 'Register for ' + picked.size + ' sessions' : 'Register'; }
+
+    function showErr(text) { msgEl.className = 'err'; msgEl.textContent = text; }
+
+    $('regForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const v = id => $(id).value.trim();
+      const data = {
+        sessionIds: [...picked], firstName: v('firstName'), lastName: v('lastName'), email: v('email'), phone: v('phone'),
+        country: $('country').value, icf: $('icf').value, emcc: $('emcc').value, training: v('training'),
+        agree: $('agree').checked, signature: v('signature'), website: $('website').value, humanToken: humanToken()
+      };
+      if (!data.sessionIds.length) return showErr('Add at least one session from the list.');
+      if (!data.firstName || !data.lastName) return showErr('Add your first and last name.');
+      if (!data.email) return showErr('Add your email address.');
+      if ((data.phone.match(/\d/g) || []).length < 7) return showErr('Add your phone number, including the country code.');
+      if (!data.country) return showErr('Choose your country.');
+      if (!data.icf || !data.emcc) return showErr('Choose your ICF and EMCC credentials. Pick "None yet" if you don\'t hold one.');
+      if (!data.agree) return showErr('Tick the box to accept the participation agreement.');
+      if (data.signature.length < 2) return showErr('Type your full name as your signature.');
+      if (TURNSTILE_SITE_KEY && !data.humanToken) return showErr('Please complete the "Verify you are human" check just above the button.');
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Registering…';
+      msgEl.className = ''; msgEl.textContent = '';
+      google.script.run
+        .withSuccessHandler(res => {
+          const done = el('div', 'done');
+          const ok = (res.results || []).filter(r => r.ok), bad = (res.results || []).filter(r => !r.ok);
+          done.appendChild(el('h3', null, "You're registered"));
+          if (res.results && res.results.length) {
+            const ul = el('ul', 'results');
+            ok.forEach(r => { const li = el('li', 'ok', r.title); li.appendChild(el('small', null, r.when)); ul.appendChild(li); });
+            bad.forEach(r => { const li = el('li', 'no', r.title); li.appendChild(el('small', null, r.error)); ul.appendChild(li); });
+            done.appendChild(ul);
+          }
+          done.appendChild(el('p', null, (ok.length > 1 ? 'A calendar invite for each session is' : 'A calendar invite is') +
+            ' on its way from team@SystemicCoachingInternational.com. If it doesn\'t arrive in a few minutes, check your spam folder. If your plans change, decline that invite so your place goes to someone else.'));
+          const sb = ok.filter(r => r.standby);
+          if (sb.length) done.appendChild(el('p', 'note', 'For ' + sb.map(r => r.title).join(', ') +
+            ", you're currently the one person without a partner. If numbers are still uneven on the day, the person who registered last will be excused from that session, and we'll welcome you at a future one."));
+          const again = el('button', 'btn ghost', 'Register someone else');
+          again.type = 'button';
+          again.onclick = () => { restoreForm(); };
+          done.appendChild(again);
+          resetHuman();
+          $('formArea').replaceChildren(done);
+          $('chosen').hidden = true;
+          picked.clear();
+          loadSessions();
+        })
+        .withFailureHandler(err => {
+          resetHuman();
+          resetBtn();
+          showErr((err && err.message) || 'Registration did not go through. Try again in a moment.');
+          loadSessions();
+        })
+        .register(data);
+    });
+    function resetBtn() { submitBtn.disabled = false; submitBtn.textContent = btnLabel(); msgEl.textContent = ''; msgEl.className = ''; }
+
+    function fill(selId, items) { const s2 = $(selId); items.forEach(x => { const o = el('option', null, x); o.value = x; s2.appendChild(o); }); }
+    google.script.run.withSuccessHandler(o => { fill('country', o.countries); fill('icf', o.icf); fill('emcc', o.emcc); }).getFormOptions();
+
+    // Human check: shows Cloudflare's "Verify you are human" box (often it passes without any click)
+    let humanWidget = null;
+    function renderHuman() {
+      if (!TURNSTILE_SITE_KEY) return;
+      if (!window.turnstile) return setTimeout(renderHuman, 300);
+      if (humanWidget === null) humanWidget = turnstile.render('#human', { sitekey: TURNSTILE_SITE_KEY, theme: 'light', size: 'flexible' });
+    }
+    function humanToken() { return (TURNSTILE_SITE_KEY && window.turnstile && humanWidget !== null) ? turnstile.getResponse(humanWidget) : ''; }
+    function resetHuman() { if (window.turnstile && humanWidget !== null) turnstile.reset(humanWidget); }
+    renderHuman();
+
+    loadSessions();
+  </script>
+</body>
+</html>
