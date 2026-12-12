@@ -127,7 +127,10 @@ function doGet() {
 
 // The page hosted at opc.sciapps.ai talks to the script through here.
 // Only these three functions can be called from outside.
-const API_FUNCTIONS = { getPublicSessions: getPublicSessions, getFormOptions: getFormOptions, register: register };
+const API_FUNCTIONS = {
+  getPublicSessions: getPublicSessions, getFormOptions: getFormOptions, register: register,
+  teamLogin: teamLogin, teamSessions: teamSessions, teamSession: teamSession   // team dashboard: password-checked below
+};
 
 function doPost(e) {
   let out;
@@ -500,6 +503,84 @@ function updatePairStatus_() {
     });
     sess.sh.getRange(2, S.count + 1, out.length, 2).setValues(out);
   }
+}
+
+/* ---------- Team dashboard (opc.sciapps.ai/team) ---------- */
+// Switched on once a password is saved in Project Settings → Script Properties as TEAM_PASSWORD.
+// Changing that password signs everyone out straight away.
+
+function teamLogin(req) {
+  const pw = PropertiesService.getScriptProperties().getProperty('TEAM_PASSWORD');
+  if (!pw) throw new Error('The team dashboard is not switched on yet.');
+  const cache = CacheService.getScriptCache();
+  const fails = Number(cache.get('team_fails') || 0);
+  if (fails >= 10) throw new Error('Too many wrong attempts. The dashboard is locked for 15 minutes.');
+  const given = String((req && req.password) || '').slice(0, 200);
+  if (digest_(given) !== digest_(pw)) {
+    cache.put('team_fails', String(fails + 1), 900);
+    Utilities.sleep(800);   // slows down guessing
+    throw new Error('That password is not right.');
+  }
+  const token = Utilities.getUuid() + Utilities.getUuid().replace(/-/g, '');
+  cache.put('team_tok_' + token, digest_(pw).slice(0, 24), 8 * 3600);
+  return { token: token, hours: 8 };
+}
+
+function checkTeam_(req) {
+  const token = String((req && req.token) || '');
+  const pw = PropertiesService.getScriptProperties().getProperty('TEAM_PASSWORD');
+  if (!pw || !/^[0-9a-f-]{60,80}$/i.test(token)) throw new Error('SESSION_EXPIRED');
+  const saved = CacheService.getScriptCache().get('team_tok_' + token);
+  if (!saved || saved !== digest_(pw).slice(0, 24)) throw new Error('SESSION_EXPIRED');
+}
+
+function digest_(text) {
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(text), Utilities.Charset.UTF_8));
+}
+
+// All sessions with their numbers: upcoming first (soonest first), then past (latest first)
+function teamSessions(req) {
+  checkTeam_(req);
+  const now = Date.now();
+  const stats = {};
+  rows_(REGS).rows.forEach(r => {
+    const k = String(r[R.sid]);
+    const st = stats[k] = stats[k] || { active: 0, cancelled: 0 };
+    if (r[R.status] === 'Active') st.active++; else if (r[R.status] === 'Cancelled') st.cancelled++;
+  });
+  const list = rows_(SESSIONS).rows.filter(s => s[S.id] && s[S.start] instanceof Date).map(s => {
+    const id = String(s[S.id]);
+    const st = stats[id] || { active: 0, cancelled: 0 };
+    const end = s[S.start].getTime() + (Number(s[S.dur]) || 90) * 60000;
+    return { id: id, title: String(s[S.title] || id), when: fmt_(s[S.start]), start: s[S.start].getTime(),
+             past: end < now, open: isYes_(s[S.open]), max: Number(s[S.max]) || 0,
+             active: st.active, cancelled: st.cancelled, zoom: !!validZoom_(s[S.zoom]) };
+  });
+  const upcoming = list.filter(x => !x.past).sort((a, b) => a.start - b.start);
+  const past = list.filter(x => x.past).sort((a, b) => b.start - a.start);
+  return upcoming.concat(past);
+}
+
+// One session: everyone who registered, in the order they registered
+function teamSession(req) {
+  checkTeam_(req);
+  const sid = clean_(req && req.sid, 40);
+  const sess = findSession_(sid);
+  if (!sess) throw new Error('Session not found.');
+  const tz = Session.getScriptTimeZone();
+  const f = d => d instanceof Date ? Utilities.formatDate(d, tz, 'd MMM yyyy, h:mm a') : String(d || '');
+  const people = rows_(REGS).rows
+    .filter(r => String(r[R.sid]) === sid)
+    .sort((a, b) => new Date(a[R.ts]) - new Date(b[R.ts]))
+    .map(r => ({
+      registered: f(r[R.ts]), first: String(r[R.first]), last: String(r[R.last]), email: String(r[R.email]),
+      phone: String(r[R.phone]), country: String(r[R.country]), icf: String(r[R.icf]), emcc: String(r[R.emcc]),
+      training: String(r[R.training]), status: String(r[R.status]), cancelled: f(r[R.cancelAt]),
+      cancelHow: String(r[R.cancelHow]), pair: String(r[R.pair]), reply: String(r[R.reply])
+    }));
+  return { id: sid, title: String(sess.row[S.title] || sid), when: fmt_(sess.row[S.start]),
+           duration: Number(sess.row[S.dur]) || 90, max: Number(sess.row[S.max]) || 0,
+           zoom: !!validZoom_(sess.row[S.zoom]), people: people };
 }
 
 /* ---------- Human check (Cloudflare Turnstile) ---------- */
