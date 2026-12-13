@@ -129,7 +129,7 @@ function doGet() {
 // Only these three functions can be called from outside.
 const API_FUNCTIONS = {
   getPublicSessions: getPublicSessions, getFormOptions: getFormOptions, register: register,
-  teamLogin: teamLogin, teamSessions: teamSessions, teamSession: teamSession   // team dashboard: password-checked below
+  teamLogin: teamLogin, teamOverview: teamOverview, teamSessions: teamSessions, teamSession: teamSession   // team dashboard: password-checked below
 };
 
 function doPost(e) {
@@ -538,17 +538,42 @@ function digest_(text) {
   return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(text), Utilities.Charset.UTF_8));
 }
 
+// Everything the dashboard needs when it opens, in one call and one read of the sheet:
+// all sessions with their numbers, plus full details for every upcoming session.
+function teamOverview(req) {
+  checkTeam_(req);
+  const sess = rows_(SESSIONS).rows;
+  const regs = rows_(REGS).rows;
+  const list = sessionList_(sess, regs);
+  const details = {};
+  list.filter(x => !x.past).forEach(x => { details[x.id] = sessionDetail_(x.id, sess, regs); });
+  return { sessions: list, details: details };
+}
+
 // All sessions with their numbers: upcoming first (soonest first), then past (latest first)
 function teamSessions(req) {
   checkTeam_(req);
+  return sessionList_(rows_(SESSIONS).rows, rows_(REGS).rows);
+}
+
+// One session's full details (used for past sessions, which aren't sent up front)
+function teamSession(req) {
+  checkTeam_(req);
+  const sid = clean_(req && req.sid, 40);
+  const d = sessionDetail_(sid, rows_(SESSIONS).rows, rows_(REGS).rows);
+  if (!d) throw new Error('Session not found.');
+  return d;
+}
+
+function sessionList_(sessRows, regRows) {
   const now = Date.now();
   const stats = {};
-  rows_(REGS).rows.forEach(r => {
+  regRows.forEach(r => {
     const k = String(r[R.sid]);
     const st = stats[k] = stats[k] || { active: 0, cancelled: 0 };
     if (r[R.status] === 'Active') st.active++; else if (r[R.status] === 'Cancelled') st.cancelled++;
   });
-  const list = rows_(SESSIONS).rows.filter(s => s[S.id] && s[S.start] instanceof Date).map(s => {
+  const list = sessRows.filter(s => s[S.id] && s[S.start] instanceof Date).map(s => {
     const id = String(s[S.id]);
     const st = stats[id] || { active: 0, cancelled: 0 };
     const end = s[S.start].getTime() + (Number(s[S.dur]) || 90) * 60000;
@@ -561,16 +586,14 @@ function teamSessions(req) {
   return upcoming.concat(past);
 }
 
-// One session: everyone who registered, in the order they registered
-function teamSession(req) {
-  checkTeam_(req);
-  const sid = clean_(req && req.sid, 40);
-  const sess = findSession_(sid);
-  if (!sess) throw new Error('Session not found.');
+// Everyone who registered for one session, in the order they registered
+function sessionDetail_(sid, sessRows, regRows) {
+  const s = sessRows.find(x => String(x[S.id]) === String(sid));
+  if (!s) return null;
   const tz = Session.getScriptTimeZone();
   const f = d => d instanceof Date ? Utilities.formatDate(d, tz, 'd MMM yyyy, h:mm a') : String(d || '');
-  const people = rows_(REGS).rows
-    .filter(r => String(r[R.sid]) === sid)
+  const people = regRows
+    .filter(r => String(r[R.sid]) === String(sid))
     .sort((a, b) => new Date(a[R.ts]) - new Date(b[R.ts]))
     .map(r => ({
       registered: f(r[R.ts]), first: String(r[R.first]), last: String(r[R.last]), email: String(r[R.email]),
@@ -578,9 +601,9 @@ function teamSession(req) {
       training: String(r[R.training]), status: String(r[R.status]), cancelled: f(r[R.cancelAt]),
       cancelHow: String(r[R.cancelHow]), pair: String(r[R.pair]), reply: String(r[R.reply])
     }));
-  return { id: sid, title: String(sess.row[S.title] || sid), when: fmt_(sess.row[S.start]),
-           duration: Number(sess.row[S.dur]) || 90, max: Number(sess.row[S.max]) || 0,
-           zoom: !!validZoom_(sess.row[S.zoom]), people: people };
+  return { id: String(sid), title: String(s[S.title] || sid), when: fmt_(s[S.start]),
+           duration: Number(s[S.dur]) || 90, max: Number(s[S.max]) || 0,
+           zoom: !!validZoom_(s[S.zoom]), people: people };
 }
 
 /* ---------- Human check (Cloudflare Turnstile) ---------- */
