@@ -25,12 +25,12 @@ const CONFIG = {
   MAX_SESSIONS_PER_REGISTRATION: 8, // how many sessions one person can book in a single registration
   SYNC_EVERY_MINUTES: 15,    // how often the script checks for declines and pushes session changes (5, 10, 15 or 30)
   // Change this whenever you change the agreement wording in Index.html, so you know who accepted which version.
-  AGREEMENT_VERSION: 'v2 (Dec 2026)',
+  AGREEMENT_VERSION: 'v3 (Dec 2026)',
   ICF: ['None yet', 'ACC', 'PCC', 'MCC', 'ACTC', 'Currently in ICF-accredited training'],
   EMCC: ['None yet', 'Foundation', 'Practitioner', 'Senior Practitioner', 'Master Practitioner', 'Currently in EMCC-accredited training']
 };
 // Bump this if you change the invite description text below, so existing invites get the new text.
-const INVITE_TEXT_VERSION = 3;
+const INVITE_TEXT_VERSION = 4;
 /* ============================================ */
 
 const CAL = 'primary';
@@ -430,12 +430,12 @@ function inviteText_(zoom, raw) {
   lines.push('');
   lines.push('<b>On the day</b>');
   lines.push('• Come with a real topic you\'d like to be coached on.');
-  lines.push('• Each coaching conversation runs about 30 to 40 minutes, then you swap roles.');
-  lines.push('• There\'s no need for a discovery conversation. Start coaching straight away.');
-  lines.push('• We finish together with a short group reflection.');
-  lines.push('• Use your breakout room only for peer coaching, and note your room number in case of technical issues.');
+  lines.push('• Each coaching conversation runs about 40 to 45 minutes, then you swap roles.');
+  lines.push('• There\'s no need for a discovery conversation. <b>Start coaching straight away.</b>');
+  lines.push('• Use your breakout room for peer coaching only, and note your room number in case of technical issues.');
+  lines.push('• If you have technical difficulties, post in the Zoom chat or come back to the main room.');
   lines.push('• A facilitator may briefly join your room to check everything is running smoothly.');
-  lines.push('• You may record your session on your own computer, with your partner\'s agreement, for reflection, mentor coaching or SCI Buddy. What\'s shared in your session stays there.');
+  lines.push('• SCI doesn\'t record sessions. You may record your own session on your computer <b>only if your partner agrees</b> before you start, and must handle it in line with the ICF or EMCC Code of Ethics. What\'s shared in your session stays there.');
   lines.push('');
   lines.push('Questions or last-minute changes: ' + CONFIG.CONTACT_EMAIL);
   return lines.join('<br>');
