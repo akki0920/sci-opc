@@ -46,6 +46,18 @@ A password-protected view of registrations per session for the SCI team. Paste t
 against the Script Property `TEAM_PASSWORD`, which SCI sets; only then does it return data. `vercel.json`
 serves it at `/team` (clean URLs) with `noindex` and `no-store` headers.
 
+## No-show emails (team dashboard)
+
+After a session has started, the team marks each registered person **Attended** or **No-show** on the dashboard.
+No-shows are counted per email across all sessions. **Message no-shows** lets the team pick a template per person,
+preview every email, and send them from the account that runs the script (team@), with replies to team@.
+A **standard rule** (set in Email templates) picks the template by no-show count (1st, 2nd, 3rd and later, or
+"don't email"); any person's template or email text can be changed before sending. The Registered table's columns
+and their order are chosen with **Columns** and shared by the whole team (Script Properties `TEAM_COLUMNS`;
+the rule is in `NOSHOW_RULES`). Templates live in the **Templates** tab and every email sent is logged in the **Messages** tab; both tabs are
+created automatically. Two columns, *Attendance* and *Attendance marked by*, are added to Registrations.
+After updating Code.gs, run `authorizeEmail` once in the Apps Script editor to grant the email permission.
+
 ## Updating
 
 Design or text changes: edit `index.html` and redeploy. Changes to logic, fields or emails need

@@ -5,6 +5,8 @@
  * The Google Sheet this script is attached to is the database:
  *   Sessions tab      – you add sessions here (incl. the private Zoom link)
  *   Registrations tab – filled automatically; pair status is calculated for you
+ *   Templates tab     – email templates for no-shows (edit here or on the team dashboard)
+ *   Messages tab      – a log of every no-show email sent from the team dashboard
  *
  * Each session becomes one event on the calendar of the account that runs this script (team@).
  * Registering adds the person to that event, so they receive a calendar invite.
@@ -41,10 +43,30 @@ const S_HEAD = ['Session ID', 'Title', 'Start (date & time)', 'Duration (min)', 
                 'Calendar event ID (automatic)', 'Invite last updated (automatic)'];
 const R_HEAD = ['Reg ID', 'Registered at', 'Session ID', 'First name', 'Last name', 'Email', 'Phone', 'Country',
                 'ICF credential', 'EMCC accreditation', 'Coach training', 'Agreement version', 'Signature (typed name)',
-                'Status', 'Cancelled at', 'Cancelled how', 'Pair status', 'Invite reply'];
+                'Status', 'Cancelled at', 'Cancelled how', 'Pair status', 'Invite reply',
+                'Attendance', 'Attendance marked by'];
 const S = { id: 0, title: 1, start: 2, dur: 3, max: 4, zoom: 5, open: 6, count: 7, pair: 8, event: 9, synced: 10 };
 const R = { id: 0, ts: 1, sid: 2, first: 3, last: 4, email: 5, phone: 6, country: 7, icf: 8, emcc: 9, training: 10,
-            agreement: 11, signature: 12, status: 13, cancelAt: 14, cancelHow: 15, pair: 16, reply: 17 };
+            agreement: 11, signature: 12, status: 13, cancelAt: 14, cancelHow: 15, pair: 16, reply: 17,
+            att: 18, attBy: 19 };
+
+// No-show emails
+const TEMPLATES = 'Templates';
+const MESSAGES = 'Messages';
+const T_HEAD = ['Template ID', 'Name', 'Subject', 'Message', 'Used for (standard rule, set on dashboard)', 'Updated at', 'Updated by'];
+const T = { id: 0, name: 1, subject: 2, body: 3, auto: 4, at: 5, by: 6 };
+const M_HEAD = ['Sent at', 'Session ID', 'Reg ID', 'Email', 'Name', 'No-show count', 'Template ID', 'Template name', 'Subject', 'Sent by'];
+const M = { at: 0, sid: 1, reg: 2, email: 3, name: 4, count: 5, tid: 6, tname: 7, subject: 8, by: 9 };
+const AUTO_FIRST = 'First no-show', AUTO_REPEAT = 'Repeat no-show';   // labels used by the starter templates
+// Standard rule: which template each person gets by their no-show count ('' = don't email). Kept in Script Properties.
+const RULE_KEYS = ['first', 'second', 'later'];
+const RULE_LABEL = { first: '1st no-show', second: '2nd no-show', later: '3rd and later' };
+// Dashboard table columns the team can show, hide and reorder (one layout for everyone)
+const COLUMN_KEYS = ['num', 'name', 'att', 'noshows', 'email', 'phone', 'country', 'icf', 'emcc', 'training', 'reply', 'pair', 'registered'];
+const DEFAULT_COLUMNS = ['num', 'name', 'att', 'noshows', 'email', 'phone', 'country', 'icf', 'emcc', 'reply', 'pair', 'registered'];
+const FIELDS = ['first name', 'last name', 'session title', 'session date', 'session time', 'no-show count', 'registration link'];
+const NO_SHOW = 'No-show', ATTENDED = 'Attended';
+const SENDER_NAME = 'SCI Open Peer Coaching';
 const REPLY_LABEL = { needsAction: 'Awaiting reply', accepted: 'Accepted', tentative: 'Maybe', declined: 'Declined' };
 
 /* ---------- Sheet menu & setup ---------- */
@@ -88,6 +110,9 @@ function setup() {
   r.getRange('G2:G').setNumberFormat('@');   // phone numbers stay as text (keeps the + and leading zeros)
   r.getRange('O2:O').setNumberFormat('dd mmm yyyy h:mm');
 
+  ensureSheet_(TEMPLATES, T_HEAD);   // created with two starter templates
+  ensureSheet_(MESSAGES, M_HEAD);
+
   // Background check for declines and session changes, running as the account that runs setup.
   ScriptApp.getProjectTriggers()
     .filter(t => t.getHandlerFunction() === 'syncAll')
@@ -126,10 +151,13 @@ function doGet() {
 }
 
 // The page hosted at opc.sciapps.ai talks to the script through here.
-// Only these three functions can be called from outside.
+// Only these functions can be called from outside. All the team* ones check the team sign-in.
 const API_FUNCTIONS = {
   getPublicSessions: getPublicSessions, getFormOptions: getFormOptions, register: register,
-  teamLogin: teamLogin, teamOverview: teamOverview, teamSessions: teamSessions, teamSession: teamSession   // team dashboard: password-checked below
+  teamLogin: teamLogin, teamOverview: teamOverview, teamSessions: teamSessions, teamSession: teamSession,
+  teamMarkAttendance: teamMarkAttendance, teamTemplates: teamTemplates, teamSaveTemplate: teamSaveTemplate,
+  teamDeleteTemplate: teamDeleteTemplate, teamPreviewMessages: teamPreviewMessages, teamSendMessages: teamSendMessages,
+  teamSaveRules: teamSaveRules, teamSaveColumns: teamSaveColumns
 };
 
 function doPost(e) {
@@ -230,7 +258,7 @@ function register(form) {
 
       const row = [Utilities.getUuid(), new Date(), sid, safeCell_(first), safeCell_(last), email, safeCell_(phone), country,
                    icf, emcc, safeCell_(training), CONFIG.AGREEMENT_VERSION, safeCell_(signature),
-                   'Active', '', '', '', 'Invite pending'];
+                   'Active', '', '', '', 'Invite pending', '', ''];
       regs.sh.appendRow(row);
       regs.rows.push(row);   // keep the in-memory copy current for the next session in this loop
       res.ok = true;
@@ -544,10 +572,11 @@ function teamOverview(req) {
   checkTeam_(req);
   const sess = rows_(SESSIONS).rows;
   const regs = rows_(REGS).rows;
+  const ctx = detailContext_(regs);
   const list = sessionList_(sess, regs);
   const details = {};
-  list.filter(x => !x.past).forEach(x => { details[x.id] = sessionDetail_(x.id, sess, regs); });
-  return { sessions: list, details: details };
+  list.filter(x => !x.past).forEach(x => { details[x.id] = sessionDetail_(x.id, sess, regs, ctx); });
+  return { sessions: list, details: details, templates: listTemplates_(), rules: getRules_(), columns: getColumns_() };
 }
 
 // All sessions with their numbers: upcoming first (soonest first), then past (latest first)
@@ -560,9 +589,32 @@ function teamSessions(req) {
 function teamSession(req) {
   checkTeam_(req);
   const sid = clean_(req && req.sid, 40);
-  const d = sessionDetail_(sid, rows_(SESSIONS).rows, rows_(REGS).rows);
+  const d = freshDetail_(sid);
   if (!d) throw new Error('Session not found.');
   return d;
+}
+
+function freshDetail_(sid) {
+  const regs = rows_(REGS).rows;
+  return sessionDetail_(sid, rows_(SESSIONS).rows, regs, detailContext_(regs));
+}
+
+// Things every session's details need, worked out once: no-show counts per email, and emails already sent
+function detailContext_(regRows) {
+  const sent = {};
+  rows_(MESSAGES).rows.forEach(m => {
+    const k = String(m[M.reg]);
+    if (k) (sent[k] = sent[k] || []).push({ at: shortDate_(m[M.at]), template: String(m[M.tname]), by: String(m[M.by]) });
+  });
+  return { noShows: noShowCounts_(regRows), sent: sent };
+}
+
+function noShowCounts_(regRows) {
+  const c = {};
+  regRows.forEach(r => {
+    if (r[R.att] === NO_SHOW) { const em = String(r[R.email]).toLowerCase(); c[em] = (c[em] || 0) + 1; }
+  });
+  return c;
 }
 
 function sessionList_(sessRows, regRows) {
@@ -587,9 +639,10 @@ function sessionList_(sessRows, regRows) {
 }
 
 // Everyone who registered for one session, in the order they registered
-function sessionDetail_(sid, sessRows, regRows) {
+function sessionDetail_(sid, sessRows, regRows, ctx) {
   const s = sessRows.find(x => String(x[S.id]) === String(sid));
   if (!s) return null;
+  ctx = ctx || detailContext_(regRows);
   const tz = Session.getScriptTimeZone();
   const f = d => d instanceof Date ? Utilities.formatDate(d, tz, 'd MMM yyyy, h:mm a') : String(d || '');
   const people = regRows
@@ -599,11 +652,296 @@ function sessionDetail_(sid, sessRows, regRows) {
       registered: f(r[R.ts]), first: String(r[R.first]), last: String(r[R.last]), email: String(r[R.email]),
       phone: String(r[R.phone]), country: String(r[R.country]), icf: String(r[R.icf]), emcc: String(r[R.emcc]),
       training: String(r[R.training]), status: String(r[R.status]), cancelled: f(r[R.cancelAt]),
-      cancelHow: String(r[R.cancelHow]), pair: String(r[R.pair]), reply: String(r[R.reply])
+      cancelHow: String(r[R.cancelHow]), pair: String(r[R.pair]), reply: String(r[R.reply]),
+      regId: String(r[R.id]), attendance: String(r[R.att] || ''), attBy: String(r[R.attBy] || ''),
+      noShows: ctx.noShows[String(r[R.email]).toLowerCase()] || 0, emailed: ctx.sent[String(r[R.id])] || []
     }));
   return { id: String(sid), title: String(s[S.title] || sid), when: fmt_(s[S.start]),
            duration: Number(s[S.dur]) || 90, max: Number(s[S.max]) || 0,
-           zoom: !!validZoom_(s[S.zoom]), people: people };
+           zoom: !!validZoom_(s[S.zoom]), started: hasStarted_(s), people: people };
+}
+
+function hasStarted_(s) { return s[S.start] instanceof Date && s[S.start].getTime() <= Date.now(); }
+
+/* ---------- Attendance (team dashboard) ---------- */
+
+// Marks one registered person as Attended or No-show for a session that has started. An empty value clears the mark.
+function teamMarkAttendance(req) {
+  checkTeam_(req);
+  const sid = clean_(req.sid, 40), regId = clean_(req.regId, 60);
+  const value = [ATTENDED, NO_SHOW, ''].indexOf(req.value) === -1 ? null : req.value;
+  if (value === null) throw new Error('Choose Attended or No-show.');
+  const by = clean_(req.by, 60);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  let email;
+  try {
+    const sess = findSession_(sid);
+    if (!sess) throw new Error('Session not found.');
+    if (!hasStarted_(sess.row)) throw new Error('Attendance can be marked once the session has started.');
+    const regs = rows_(REGS);
+    const i = regs.rows.findIndex(r => String(r[R.id]) === regId && String(r[R.sid]) === sid);
+    if (i === -1) throw new Error('This person is not registered for this session.');
+    if (regs.rows[i][R.status] !== 'Active') throw new Error('Only people who were still registered can be marked.');
+    email = String(regs.rows[i][R.email]).toLowerCase();
+    setCell_(regs.sh, i + 2, R.att, value);
+    setCell_(regs.sh, i + 2, R.attBy, value ? safeCell_((by || 'Team') + ', ' + shortDate_(new Date(), true)) : '');
+  } finally {
+    lock.releaseLock();
+  }
+  const detail = freshDetail_(sid);
+  const me = detail.people.find(p => p.regId === regId);
+  return { detail: detail, email: email, noShows: me ? me.noShows : 0 };
+}
+
+/* ---------- No-show email templates ---------- */
+
+function listTemplates_() {
+  return rows_(TEMPLATES).rows.filter(t => t[T.id]).map(t => ({
+    id: String(t[T.id]), name: String(t[T.name]), subject: String(t[T.subject]), body: String(t[T.body]),
+    auto: String(t[T.auto] || ''), updated: shortDate_(t[T.at]), by: String(t[T.by] || '')
+  }));
+}
+
+function teamTemplates(req) {
+  checkTeam_(req);
+  return listTemplates_();
+}
+
+function teamSaveTemplate(req) {
+  checkTeam_(req);
+  const t = (req && req.template) || {};
+  const name = clean_(t.name, 80);
+  const subject = clean_(t.subject, 200);
+  const body = cleanBody_(t.body, 5000);
+  const by = clean_(req.by, 60);
+  if (!by) throw new Error('Add your name, so the team knows who changed the template.');
+  if (!name) throw new Error('Give the template a name.');
+  if (!subject) throw new Error('Add a subject line.');
+  if (body.length < 5) throw new Error('Write the message.');
+  checkFields_(subject + ' ' + body);
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const tp = rows_(TEMPLATES);
+    const id = clean_(t.id, 60);
+    let i = id ? tp.rows.findIndex(r => String(r[T.id]) === id) : -1;
+    if (id && i === -1) throw new Error('This template no longer exists. It may have been deleted by someone else.');
+    if (tp.rows.some((r, j) => j !== i && r[T.id] && String(r[T.name]).trim().toLowerCase() === name.toLowerCase())) {
+      throw new Error('There is already a template called "' + name + '".');
+    }
+    const row = [i === -1 ? 'T-' + Utilities.getUuid().slice(0, 8) : id, safeCell_(name), safeCell_(subject), safeCell_(body),
+                 i === -1 ? '' : tp.rows[i][T.auto], new Date(), safeCell_(by)];
+    if (i === -1) tp.sh.appendRow(row);
+    else tp.sh.getRange(i + 2, 1, 1, T_HEAD.length).setValues([row]);
+  } finally {
+    lock.releaseLock();
+  }
+  return listTemplates_();
+}
+
+function teamDeleteTemplate(req) {
+  checkTeam_(req);
+  const id = clean_(req && req.id, 60);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const tp = rows_(TEMPLATES);
+    const i = tp.rows.findIndex(r => String(r[T.id]) === id);
+    if (i === -1) throw new Error('This template no longer exists.');
+    if (tp.rows.filter(r => r[T.id]).length <= 1) throw new Error('Keep at least one template.');
+    const rules = getRules_();
+    const usedIn = RULE_KEYS.filter(k => rules[k] === id).map(k => RULE_LABEL[k]);
+    if (usedIn.length) throw new Error('This template is used in the standard rule (' + usedIn.join(', ') + '). Change the rule first.');
+    tp.sh.deleteRow(i + 2);
+  } finally {
+    lock.releaseLock();
+  }
+  return listTemplates_();
+}
+
+// Every {{field}} must be one we can fill in, so nobody receives an email with a blank or a stray {{...}}
+function checkFields_(text) {
+  const bad = [];
+  String(text).replace(/\{\{\s*([^{}]*?)\s*\}\}/g, (m, k) => {
+    if (FIELDS.indexOf(k.toLowerCase()) === -1 && bad.indexOf(m) === -1) bad.push(m);
+    return m;
+  });
+  if (bad.length) {
+    throw new Error('The template uses ' + bad.join(', ') + ', which can\'t be filled in. You can use: ' +
+      FIELDS.map(f => '{{' + f + '}}').join(', ') + '.');
+  }
+}
+
+function renderTemplate_(text, values) {
+  return String(text).replace(/\{\{\s*([^{}]*?)\s*\}\}/g, (m, k) => {
+    k = k.toLowerCase();
+    return values.hasOwnProperty(k) ? values[k] : m;
+  });
+}
+
+function fieldValues_(r, s, count) {
+  const tz = Session.getScriptTimeZone();
+  return {
+    'first name': String(r[R.first]).trim(), 'last name': String(r[R.last]).trim(),
+    'session title': String(s[S.title] || 'Open Peer Coaching'),
+    'session date': Utilities.formatDate(s[S.start], tz, 'EEEE, d MMMM yyyy'),
+    'session time': Utilities.formatDate(s[S.start], tz, 'h:mm a') + ' ' + tzLabel_(),
+    'no-show count': String(count), 'registration link': CONFIG.PUBLIC_PAGE_URL
+  };
+}
+
+/* ---------- No-show emails ---------- */
+
+// Fills in the chosen template for each person. Only people marked No-show for this session can be included.
+function buildMessages_(req) {
+  const sid = clean_(req && req.sid, 40);
+  const items = Array.isArray(req && req.items) ? req.items.slice(0, 200) : [];
+  if (!items.length) throw new Error('Tick at least one person to email.');
+  const sess = findSession_(sid);
+  if (!sess) throw new Error('Session not found.');
+  const regs = rows_(REGS).rows;
+  const counts = noShowCounts_(regs);
+  const tpls = {};
+  listTemplates_().forEach(t => { tpls[t.id] = t; });
+  const seen = {};
+  return items.map(it => {
+    const regId = clean_(it && it.regId, 60);
+    if (seen[regId]) return null;
+    seen[regId] = true;
+    const r = regs.find(x => String(x[R.id]) === regId && String(x[R.sid]) === sid);
+    if (!r || r[R.status] !== 'Active' || r[R.att] !== NO_SHOW) {
+      throw new Error('Only people marked as no-shows for this session can be emailed. Refresh and try again.');
+    }
+    const email = String(r[R.email]).toLowerCase();
+    const name = (String(r[R.first]) + ' ' + String(r[R.last])).trim();
+    const t = tpls[clean_(it.templateId, 60)];
+    if (!t) throw new Error('Choose a template for ' + name + '.');
+    const v = fieldValues_(r, sess.row, counts[email] || 0);
+    // A message edited for just this person in the preview replaces the template text
+    const edited = !!(it.edited && (it.subject != null || it.body != null));
+    const subj = edited ? clean_(it.subject, 200) : t.subject, body = edited ? cleanBody_(it.body, 5000) : t.body;
+    if (edited) {
+      if (!subj || body.length < 5) throw new Error('The edited email for ' + name + ' needs a subject and a message.');
+      checkFields_(subj + ' ' + body);
+    }
+    return { regId: regId, email: email, name: name, count: counts[email] || 0, templateId: t.id,
+             templateName: t.name + (edited ? ' (edited)' : ''), edited: edited,
+             subject: renderTemplate_(subj, v).replace(/[\r\n]+/g, ' ').trim(), body: renderTemplate_(body, v) };
+  }).filter(Boolean);
+}
+
+function teamPreviewMessages(req) {
+  checkTeam_(req);
+  return buildMessages_(req);
+}
+
+function teamSendMessages(req) {
+  checkTeam_(req);
+  const by = clean_(req && req.by, 60);
+  if (!by) throw new Error('Add your name, so the team knows who sent these emails.');
+  const sid = clean_(req.sid, 40);
+  const results = [];
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const msgs = buildMessages_(req);
+    const left = MailApp.getRemainingDailyQuota();
+    if (left < msgs.length) {
+      throw new Error('Google allows ' + left + ' more email' + (left === 1 ? '' : 's') + ' from this account today, so these ' +
+        msgs.length + ' can\'t all go out. Send fewer, or try again tomorrow.');
+    }
+    const log = rows_(MESSAGES).sh;
+    msgs.forEach(m => {
+      try {
+        MailApp.sendEmail({
+          to: m.email, subject: m.subject, body: m.body, htmlBody: emailHtml_(m.body),
+          name: SENDER_NAME, replyTo: CONFIG.CONTACT_EMAIL
+        });
+        log.appendRow([new Date(), sid, m.regId, m.email, safeCell_(m.name), m.count, m.templateId,
+                       safeCell_(m.templateName), safeCell_(m.subject), safeCell_(by)]);
+        results.push({ regId: m.regId, name: m.name, email: m.email, ok: true });
+      } catch (err) {
+        results.push({ regId: m.regId, name: m.name, email: m.email, ok: false, error: String((err && err.message) || err) });
+      }
+    });
+  } finally {
+    lock.releaseLock();
+  }
+  return { results: results, detail: freshDetail_(sid) };
+}
+
+/* ---------- Standard rule and table layout (shared by the whole team) ---------- */
+
+function getRules_() {
+  const ids = listTemplates_().map(t => t.id);
+  let r = null;
+  try { r = JSON.parse(PropertiesService.getScriptProperties().getProperty('NOSHOW_RULES') || 'null'); } catch (e) { r = null; }
+  if (!r) {   // not set yet: start from the starter templates
+    const tp = listTemplates_();
+    const first = tp.find(t => t.auto === AUTO_FIRST), rep = tp.find(t => t.auto === AUTO_REPEAT);
+    r = { first: first ? first.id : '', second: rep ? rep.id : '', later: rep ? rep.id : '' };
+  }
+  const out = {};
+  RULE_KEYS.forEach(k => { out[k] = ids.indexOf(r[k]) === -1 ? '' : r[k]; });
+  return out;
+}
+
+function teamSaveRules(req) {
+  checkTeam_(req);
+  const given = (req && req.rules) || {};
+  const ids = listTemplates_().map(t => t.id);
+  const rules = {};
+  RULE_KEYS.forEach(k => {
+    const v = clean_(given[k], 60);
+    if (v && ids.indexOf(v) === -1) throw new Error('One of the chosen templates no longer exists. Refresh and try again.');
+    rules[k] = v;
+  });
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    PropertiesService.getScriptProperties().setProperty('NOSHOW_RULES', JSON.stringify(rules));
+    // Show in the Templates tab which template the rule uses, for anyone looking at the sheet
+    const tp = rows_(TEMPLATES);
+    tp.rows.forEach((row, j) => {
+      const label = RULE_KEYS.filter(k => rules[k] && rules[k] === String(row[T.id])).map(k => RULE_LABEL[k]).join(', ');
+      if (String(row[T.auto] || '') !== label) setCell_(tp.sh, j + 2, T.auto, label);
+    });
+  } finally {
+    lock.releaseLock();
+  }
+  return { rules: getRules_(), templates: listTemplates_() };
+}
+
+function getColumns_() {
+  let c = null;
+  try { c = JSON.parse(PropertiesService.getScriptProperties().getProperty('TEAM_COLUMNS') || 'null'); } catch (e) { c = null; }
+  if (!Array.isArray(c)) return DEFAULT_COLUMNS.slice();
+  c = c.filter((k, i) => COLUMN_KEYS.indexOf(k) !== -1 && c.indexOf(k) === i);
+  if (c.indexOf('name') === -1) c.unshift('name');
+  return c;
+}
+
+function teamSaveColumns(req) {
+  checkTeam_(req);
+  const c = Array.isArray(req && req.columns) ? req.columns.map(x => clean_(x, 20)) : [];
+  if (req && req.reset) PropertiesService.getScriptProperties().deleteProperty('TEAM_COLUMNS');
+  else {
+    if (!c.length) throw new Error('Choose at least one column.');
+    PropertiesService.getScriptProperties().setProperty('TEAM_COLUMNS', JSON.stringify(c.filter((k, i) => COLUMN_KEYS.indexOf(k) !== -1 && c.indexOf(k) === i)));
+  }
+  return getColumns_();
+}
+
+// Run this once from the Apps Script editor (as team@) after adding the no-show emails, to give the script
+// permission to send email. It sends nothing; it only shows how many emails Google allows today.
+function authorizeEmail() {
+  console.log('Emails left today: ' + MailApp.getRemainingDailyQuota());
+}
+
+function emailHtml_(body) {
+  return '<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.55;color:#14232b">' + linkify_(body) + '</div>';
 }
 
 /* ---------- Human check (Cloudflare Turnstile) ---------- */
@@ -641,10 +979,15 @@ function getSheet_(name) {
   return sh;
 }
 
+const HEADS = {};
+HEADS[SESSIONS] = S_HEAD; HEADS[REGS] = R_HEAD; HEADS[TEMPLATES] = T_HEAD; HEADS[MESSAGES] = M_HEAD;
+
 function rows_(name) {
-  const sh = getSheet_(name);
+  // The Templates and Messages tabs are created the first time they're needed
+  const sh = (name === TEMPLATES || name === MESSAGES) ? ensureSheet_(name, HEADS[name]) : getSheet_(name);
+  const width = HEADS[name].length;
+  if (name === REGS && sh.getLastColumn() < width) addHeader_(sh, R_HEAD);   // adds the Attendance columns to an existing sheet
   const last = sh.getLastRow();
-  const width = name === SESSIONS ? S_HEAD.length : R_HEAD.length;
   const rows = last < 2 ? [] : sh.getRange(2, 1, last - 1, width).getValues();
   if (name === SESSIONS && rows.length) {
     // The Zoom cell may be a link chip or a hyperlink showing a title: use the web address behind it.
@@ -661,6 +1004,29 @@ function rows_(name) {
     });
   }
   return { sh: sh, rows: rows };
+}
+
+function ensureSheet_(name, head) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(name);
+  if (sh) return sh;
+  sh = ss.insertSheet(name);
+  addHeader_(sh, head);
+  if (name === TEMPLATES) {
+    const now = new Date();
+    STARTER_TEMPLATES.forEach(t => sh.appendRow(['T-' + Utilities.getUuid().slice(0, 8), t.name, t.subject, t.body, t.auto, now, 'Starter template']));
+    sh.setColumnWidth(T.body + 1, 420);
+    sh.getRange('D2:D').setWrap(true);
+    sh.getRange('F2:F').setNumberFormat('dd mmm yyyy h:mm');
+  }
+  if (name === MESSAGES) sh.getRange('A2:A').setNumberFormat('dd mmm yyyy h:mm');
+  return sh;
+}
+
+function addHeader_(sh, head) {
+  if (sh.getMaxColumns() < head.length) sh.insertColumnsAfter(sh.getMaxColumns(), head.length - sh.getMaxColumns());
+  sh.getRange(1, 1, 1, head.length).setValues([head]);
+  styleHeader_(sh, head.length);
 }
 
 function findSession_(sid) {
@@ -686,6 +1052,21 @@ function rateLimit_(email) {
   cache.put(key, String(n + 1), 3600);
 }
 
+// Like clean_, but keeps line breaks (for email messages)
+function cleanBody_(v, max) {
+  return String(v == null ? '' : v).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim().slice(0, max);
+}
+
+function shortDate_(d, withTime) {
+  if (!(d instanceof Date)) return String(d || '');
+  return Utilities.formatDate(d, Session.getScriptTimeZone(), withTime ? 'd MMM yyyy, h:mm a' : 'd MMM yyyy');
+}
+
+function tzLabel_() {
+  const tz = Session.getScriptTimeZone();
+  return (tz === 'Asia/Kolkata' || tz === 'Asia/Calcutta') ? 'IST' : tz;
+}
+
 function clean_(v, max) {
   return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
 }
@@ -703,15 +1084,35 @@ function validZoom_(v) {
 }
 
 function fmt_(d) {
-  const tz = Session.getScriptTimeZone();
-  const label = (tz === 'Asia/Kolkata' || tz === 'Asia/Calcutta') ? 'IST' : tz;
-  return Utilities.formatDate(new Date(d), tz, "EEE, d MMM yyyy, h:mm a") + ' ' + label;
+  return Utilities.formatDate(new Date(d), Session.getScriptTimeZone(), "EEE, d MMM yyyy, h:mm a") + ' ' + tzLabel_();
 }
 
 function esc_(v) {
   return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;')
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
+
+/* Starter no-show templates, added when the Templates tab is first created. Edit them on the dashboard. */
+const STARTER_TEMPLATES = [
+  { name: 'First no-show', auto: AUTO_FIRST,
+    subject: 'We missed you at Open Peer Coaching on {{session date}}',
+    body: 'Hi {{first name}},\n\n' +
+      'We missed you at Open Peer Coaching on {{session date}} at {{session time}}.\n\n' +
+      'Peer coaching runs in pairs, so when someone doesn\'t come, their partner is left without one. If your plans change, ' +
+      'please decline the calendar invite, or ask a fellow coach to register in your place.\n\n' +
+      'We\'d love to see you at an upcoming session. You can register here: {{registration link}}\n\n' +
+      'Warm regards,\nSCI Team' },
+  { name: 'Repeat no-show', auto: AUTO_REPEAT,
+    subject: 'About your Open Peer Coaching registrations',
+    body: 'Hi {{first name}},\n\n' +
+      'We noticed you weren\'t able to join Open Peer Coaching on {{session date}} at {{session time}}. ' +
+      'That makes {{no-show count}} sessions you registered for but didn\'t attend.\n\n' +
+      'Each time this happens, a fellow coach who set time aside is left without a partner. When you register, please come, ' +
+      'or decline the calendar invite as early as you can so we can rebalance the pairs.\n\n' +
+      'If something has made it hard to attend, just reply to this email and let us know.\n\n' +
+      'Register for an upcoming session: {{registration link}}\n\n' +
+      'Warm regards,\nSCI Team' }
+];
 
 /* Country list shown on the form */
 const COUNTRIES = ["Afghanistan", "Albania", "Algeria", "American Samoa", "Andorra", "Angola", "Anguilla", "Antarctica", "Antigua and Barbuda", "Argentina", "Armenia", "Aruba", "Australia", "Austria", "Azerbaijan", "Bahamas", "Bahrain", "Bangladesh", "Barbados", "Belarus", "Belgium", "Belize", "Benin", "Bermuda", "Bhutan", "Bolivia", "Bonaire, Sint Eustatius and Saba", "Bosnia and Herzegovina", "Botswana", "Bouvet Island", "Brazil", "British Indian Ocean Territory", "British Virgin Islands", "Brunei Darussalam", "Bulgaria", "Burkina Faso", "Burundi", "Cabo Verde", "Cambodia", "Cameroon", "Canada", "Cayman Islands", "Central African Republic", "Chad", "Chile", "China", "Christmas Island", "Cocos (Keeling) Islands", "Colombia", "Comoros", "Congo", "Cook Islands", "Costa Rica", "Croatia", "Cuba", "Curaçao", "Cyprus", "Czech Republic", "Côte d'Ivoire", "Democratic Republic of the Congo", "Denmark", "Djibouti", "Dominica", "Dominican Republic", "Ecuador", "Egypt", "El Salvador", "Equatorial Guinea", "Eritrea", "Estonia", "Eswatini", "Ethiopia", "Falkland Islands (Malvinas)", "Faroe Islands", "Fiji", "Finland", "France", "French Guiana", "French Polynesia", "French Southern Territories", "Gabon", "Gambia", "Georgia", "Germany", "Ghana", "Gibraltar", "Greece", "Greenland", "Grenada", "Guadeloupe", "Guam", "Guatemala", "Guernsey", "Guinea", "Guinea-Bissau", "Guyana", "Haiti", "Heard Island and McDonald Islands", "Honduras", "Hong Kong", "Hungary", "Iceland", "India", "Indonesia", "Iran", "Iraq", "Ireland", "Isle of Man", "Israel", "Italy", "Jamaica", "Japan", "Jersey", "Jordan", "Kazakhstan", "Kenya", "Kiribati", "Kuwait", "Kyrgyzstan", "Laos", "Latvia", "Lebanon", "Lesotho", "Liberia", "Libya", "Liechtenstein", "Lithuania", "Luxembourg", "Macao", "Madagascar", "Malawi", "Malaysia", "Maldives", "Mali", "Malta", "Marshall Islands", "Martinique", "Mauritania", "Mauritius", "Mayotte", "Mexico", "Micronesia", "Moldova", "Monaco", "Mongolia", "Montenegro", "Montserrat", "Morocco", "Mozambique", "Myanmar", "Namibia", "Nauru", "Nepal", "Netherlands", "New Caledonia", "New Zealand", "Nicaragua", "Niger", "Nigeria", "Niue", "Norfolk Island", "North Korea", "North Macedonia", "Northern Mariana Islands", "Norway", "Oman", "Pakistan", "Palau", "Palestine", "Panama", "Papua New Guinea", "Paraguay", "Peru", "Philippines", "Pitcairn", "Poland", "Portugal", "Puerto Rico", "Qatar", "Romania", "Russia", "Rwanda", "Réunion", "Saint Barthélemy", "Saint Helena, Ascension and Tristan da Cunha", "Saint Kitts and Nevis", "Saint Lucia", "Saint Martin (French part)", "Saint Pierre and Miquelon", "Saint Vincent and the Grenadines", "Samoa", "San Marino", "Sao Tome and Principe", "Saudi Arabia", "Senegal", "Serbia", "Seychelles", "Sierra Leone", "Singapore", "Sint Maarten (Dutch part)", "Slovakia", "Slovenia", "Solomon Islands", "Somalia", "South Africa", "South Georgia and the South Sandwich Islands", "South Korea", "South Sudan", "Spain", "Sri Lanka", "Sudan", "Suriname", "Svalbard and Jan Mayen", "Sweden", "Switzerland", "Syria", "Taiwan", "Tajikistan", "Tanzania", "Thailand", "Timor-Leste", "Togo", "Tokelau", "Tonga", "Trinidad and Tobago", "Tunisia", "Turkey", "Turkmenistan", "Turks and Caicos Islands", "Tuvalu", "US Virgin Islands", "Uganda", "Ukraine", "United Arab Emirates", "United Kingdom", "United States", "United States Minor Outlying Islands", "Uruguay", "Uzbekistan", "Vanuatu", "Vatican City", "Venezuela", "Vietnam", "Wallis and Futuna", "Western Sahara", "Yemen", "Zambia", "Zimbabwe", "Åland Islands"];
